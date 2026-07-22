@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Dyżur">
+<meta name="theme-color" content="#edf1f7">
+<title>Dyżur — rejestr godzin</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#edf1f7; --surface:#ffffff; --surface2:#f4f7fb; --surface3:#e8eef6;
+  --border:rgba(30,64,175,0.10); --border2:rgba(30,64,175,0.18); --border-active:rgba(37,99,235,0.45);
+  --accent:#1d4ed8; --accent2:#0369a1;
+  --duty:#b91c1c; --work:#1d4ed8; --amber:#b45309;
+  --red:#b91c1c; --red-dim:rgba(185,28,28,0.10); --green:#15803d;
+  --text:#0f172a; --text-dim:#475569; --text-muted:#94a3b8;
+  --tabh:62px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--text);
+  font-family:'IBM Plex Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+  font-size:15px; line-height:1.45;
+  padding-top:env(safe-area-inset-top);
+  padding-bottom:calc(var(--tabh) + env(safe-area-inset-bottom));
+}
+.wrap{max-width:560px;margin:0 auto;padding:14px 14px 24px}
+.timer,.kpi-val,input{font-variant-numeric:tabular-nums}
+
+header{display:flex;align-items:baseline;justify-content:space-between;margin:6px 2px 16px}
+h1{font-size:17px;font-weight:600;letter-spacing:-.2px;margin:0}
+.sub{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--text-muted);letter-spacing:.6px;text-transform:uppercase}
+
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:18px;box-shadow:0 1px 6px rgba(15,23,42,.07);margin-bottom:14px}
+.view{display:none}.view.on{display:block}
+
+/* ---- zegar ---- */
+.clock-card{text-align:center;position:relative;overflow:hidden;padding:26px 18px 20px}
+.clock-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:var(--border2)}
+.clock-card.on-duty::before{background:var(--duty)}
+.clock-card.on-work::before{background:var(--work)}
+.status{font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:var(--text-muted);margin-bottom:10px;display:flex;align-items:center;justify-content:center;gap:7px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--text-muted)}
+.on-duty .dot{background:var(--duty);animation:pulse 2s infinite}
+.on-work .dot{background:var(--work);animation:pulse 2s infinite}
+.on-duty .status{color:var(--duty)}
+.on-work .status{color:var(--work)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.dot{animation:none!important}}
+.timer{font-family:'IBM Plex Mono',monospace;font-size:46px;font-weight:300;letter-spacing:-1px;line-height:1;color:var(--text-muted)}
+.on-duty .timer{color:var(--duty)}
+.on-work .timer{color:var(--work)}
+.since{font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--text-dim);margin-top:8px;min-height:17px}
+
+.start-pair{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:18px}
+.btn-start{border:none;border-radius:10px;padding:16px 10px;font-size:15px;font-weight:600;letter-spacing:.2px;color:#fff;cursor:pointer;font-family:inherit;line-height:1.25}
+.btn-start small{display:block;font-family:'IBM Plex Mono',monospace;font-size:10px;font-weight:400;letter-spacing:.8px;text-transform:uppercase;opacity:.82;margin-top:2px}
+.btn-start.duty{background:var(--duty);box-shadow:0 2px 8px rgba(185,28,28,.22)}
+.btn-start.work{background:var(--work);box-shadow:0 2px 8px rgba(29,78,216,.22)}
+.btn-start:active{transform:translateY(1px)}
+.btn-big{width:100%;border:none;border-radius:10px;padding:17px;margin-top:18px;font-size:16px;font-weight:600;color:#fff;background:#334155;box-shadow:0 2px 8px rgba(51,65,85,.24);cursor:pointer;font-family:inherit}
+.btn-big:active{transform:translateY(1px)}
+.switch-link{margin-top:10px;background:transparent;border:none;font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:.5px;color:var(--text-dim);text-decoration:underline;cursor:pointer;padding:6px}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* ---- pasek podziału ---- */
+.split-bar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--surface3)}
+.split-bar i{display:block;height:100%}
+.split-bar i.d{background:var(--duty)}
+.split-bar i.w{background:var(--work)}
+.split-legend{display:flex;justify-content:space-between;margin-top:9px;font-family:'IBM Plex Mono',monospace;font-size:11px}
+.split-legend>span{display:flex;align-items:center;gap:6px;color:var(--text-dim)}
+.sq{width:9px;height:9px;border-radius:2px;flex:none;display:inline-block}
+.sq.d{background:var(--duty)}.sq.w{background:var(--work)}
+
+/* ---- nawigacja ---- */
+.navbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.nav-btn{background:var(--surface);border:1px solid var(--border2);border-radius:9px;width:40px;height:38px;font-size:16px;color:var(--accent);cursor:pointer}
+.nav-btn:active{background:var(--surface3)}
+.month-label{flex:1;text-align:center;font-weight:600;font-size:15px}
+.month-label span{display:block;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--text-muted);letter-spacing:1px;text-transform:uppercase;font-weight:400}
+
+/* ---- KPI ---- */
+.kpi-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+.kpi{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px;position:relative;overflow:hidden;box-shadow:0 1px 4px rgba(15,23,42,.04)}
+.kpi::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:var(--accent)}
+.kpi.alt::before{background:var(--accent2)}
+.kpi-label{font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:.9px;text-transform:uppercase;color:var(--text-muted);margin-bottom:6px}
+.kpi-val{font-family:'IBM Plex Mono',monospace;font-size:22px;font-weight:500;letter-spacing:-.5px}
+.kpi-sub{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--text-dim);margin-top:3px}
+
+/* ---- kalendarz ---- */
+.cal-head{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-bottom:6px}
+.cal-head div{text-align:center;font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:.8px;text-transform:uppercase;color:var(--text-muted)}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+.cell{aspect-ratio:1;border-radius:9px;border:1px solid var(--border);background:var(--surface2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer;position:relative}
+.cell.blank{border:none;background:transparent;cursor:default}
+.cell .dnum{font-family:'IBM Plex Mono',monospace;font-size:13px;font-weight:500;line-height:1}
+.cell .dh{font-family:'IBM Plex Mono',monospace;font-size:10px;line-height:1;opacity:.9}
+.cell.has{border-color:transparent;color:#fff}
+.cell.weekend:not(.has) .dnum{color:var(--text-muted)}
+.cell.future:not(.has) .dnum{color:var(--text-muted);opacity:.55}
+.cell.today{box-shadow:0 0 0 2px #0f172a}
+.cell.live::after{content:'';position:absolute;top:5px;right:5px;width:6px;height:6px;border-radius:50%;background:var(--green);box-shadow:0 0 0 2px var(--surface)}
+.legend{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:14px;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--text-muted);letter-spacing:.4px}
+.legend b{font-weight:400;display:flex;align-items:center;gap:5px;color:var(--text-dim)}
+
+/* ---- listy ---- */
+.sec-title{font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:1.1px;text-transform:uppercase;color:var(--text-muted);margin:0 2px 8px}
+.day{border-bottom:1px solid var(--border);padding:11px 2px}
+.day:last-child{border-bottom:none}
+.day-head{display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer}
+.day-date{font-family:'IBM Plex Mono',monospace;font-size:14px;font-weight:500}
+.day-dow{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.7px;margin-left:7px}
+.day-sum{font-family:'IBM Plex Mono',monospace;font-size:15px;font-weight:500;white-space:nowrap}
+.day-body{margin-top:9px;display:none}
+.day.open .day-body{display:block}
+.day-mini{display:flex;gap:3px;margin-top:6px}
+.day-mini i{height:4px;border-radius:2px;display:block}
+.day-mini i.d{background:var(--duty)}.day-mini i.w{background:var(--work)}
+.sess{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--surface2);border:1px solid var(--border);border-left:3px solid var(--duty);border-radius:8px;padding:8px 10px;margin-bottom:6px}
+.sess.w{border-left-color:var(--work)}
+.sess-time{font-family:'IBM Plex Mono',monospace;font-size:13px;color:var(--text-dim)}
+.tag{font-family:'IBM Plex Mono',monospace;font-size:9px;letter-spacing:.8px;text-transform:uppercase;padding:2px 6px;border-radius:4px;margin-left:6px;background:rgba(185,28,28,.10);color:var(--duty)}
+.tag.w{background:rgba(29,78,216,.12);color:var(--work)}
+.sess-dur{font-family:'IBM Plex Mono',monospace;font-size:13px;font-weight:500}
+.mini{background:transparent;border:1px solid var(--border2);border-radius:6px;padding:4px 8px;font-size:11px;font-family:'IBM Plex Mono',monospace;color:var(--text-dim);cursor:pointer}
+.mini.danger{color:var(--red);border-color:var(--red-dim)}
+.empty{text-align:center;color:var(--text-muted);font-size:13px;padding:22px 10px}
+
+/* ---- rok ---- */
+.ybar{display:flex;align-items:center;gap:8px;margin-bottom:5px}
+.ymon{font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--text-muted);width:26px;text-transform:uppercase}
+.ytrack{flex:1;height:9px;background:var(--surface3);border-radius:4px;overflow:hidden;display:flex}
+.ytrack i{height:100%;display:block}
+.ytrack i.d{background:var(--duty)}.ytrack i.w{background:var(--work)}
+.yval{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--text-dim);width:58px;text-align:right}
+
+/* ---- przyciski ---- */
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.btn{flex:1;min-width:104px;background:var(--surface);border:1px solid var(--border2);border-radius:9px;padding:11px;font-family:inherit;font-size:13px;font-weight:500;color:var(--text-dim);cursor:pointer}
+.btn:active{background:var(--surface3)}
+.btn.primary{background:var(--accent);color:#fff;border-color:var(--accent);box-shadow:0 2px 8px rgba(29,78,216,.2)}
+
+/* ---- tab bar ---- */
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:40;background:rgba(255,255,255,.92);backdrop-filter:saturate(1.6) blur(12px);border-top:1px solid var(--border);display:flex;padding-bottom:env(safe-area-inset-bottom)}
+.tab{flex:1;border:none;background:transparent;padding:9px 4px 10px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px;font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:.7px;text-transform:uppercase;color:var(--text-muted)}
+.tab svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.tab.on{color:var(--accent)}
+
+/* ---- sheet ---- */
+.overlay{position:fixed;inset:0;background:rgba(15,23,42,.45);display:none;align-items:flex-end;justify-content:center;z-index:60}
+.overlay.on{display:flex}
+.sheet{background:var(--surface);width:100%;max-width:560px;border-radius:16px 16px 0 0;padding:20px 18px calc(24px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto}
+.sheet h2{font-size:15px;margin:0 0 4px;font-weight:600}
+.sheet .meta{font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--text-muted);margin-bottom:14px;white-space:pre-line}
+label{display:block;font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:.9px;text-transform:uppercase;color:var(--text-muted);margin:12px 0 5px}
+input{width:100%;background:var(--surface2);border:1px solid var(--border2);border-radius:8px;padding:11px;font-family:'IBM Plex Mono',monospace;font-size:15px;color:var(--text)}
+input:focus{border-color:var(--border-active);outline:none}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg button{border:1px solid var(--border2);background:var(--surface2);border-radius:8px;padding:11px;font-family:inherit;font-size:14px;font-weight:500;color:var(--text-dim);cursor:pointer}
+.seg button.sel[data-t="duty"]{background:var(--duty);border-color:var(--duty);color:#fff}
+.seg button.sel[data-t="work"]{background:var(--work);border-color:var(--work);color:#fff}
+.hint{font-size:11px;color:var(--text-muted);margin-top:8px;font-family:'IBM Plex Mono',monospace;line-height:1.5}
+.sheet .row{margin-top:18px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--tabh) + 18px);background:var(--text);color:#fff;font-size:13px;padding:10px 16px;border-radius:8px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:90;max-width:88%;text-align:center}
+.toast.on{opacity:.95}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header>
+    <h1 id="viewTitle">Rejestr godzin</h1>
+    <div class="sub" id="today">—</div>
+  </header>
+
+  <!-- ============ DZIŚ ============ -->
+  <section class="view on" id="v-now">
+    <div class="panel clock-card" id="clockCard">
+      <div class="status"><span class="dot"></span><span id="statusTxt">Nic nie liczy się teraz</span></div>
+      <div class="timer" id="timer">00:00:00</div>
+      <div class="since" id="since"></div>
+      <div id="btnArea">
+        <div class="start-pair">
+          <button class="btn-start duty" data-start="duty">Dyżur<small>start</small></button>
+          <button class="btn-start work" data-start="work">Praca<small>start</small></button>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="sec-title">Dziś — <span id="todaySum">0h 00m</span></div>
+      <div class="split-bar" id="todayBar"></div>
+      <div class="split-legend">
+        <span><i class="sq d"></i><span id="todayD">Dyżur 0h 00m</span></span>
+        <span><i class="sq w"></i><span id="todayW">Praca 0h 00m</span></span>
+      </div>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="kpi-label">Ten miesiąc</div>
+        <div class="kpi-val" id="nTotal">0h 00m</div>
+        <div class="kpi-sub" id="nTotalDec">0.00 h</div>
+      </div>
+      <div class="kpi alt">
+        <div class="kpi-label">Dni w pracy</div>
+        <div class="kpi-val" id="nDays">0</div>
+        <div class="kpi-sub" id="nAvg">śr. 0h 00m/dzień</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="sec-title">Ostatnie dni</div>
+      <div id="recentList"></div>
+    </div>
+  </section>
+
+  <!-- ============ KALENDARZ ============ -->
+  <section class="view" id="v-cal">
+    <div class="navbar">
+      <button class="nav-btn" id="prevM" aria-label="Poprzedni miesiąc">‹</button>
+      <div class="month-label"><span>Kalendarz</span><div id="monthName">—</div></div>
+      <button class="nav-btn" id="nextM" aria-label="Następny miesiąc">›</button>
+    </div>
+    <div class="panel">
+      <div class="cal-head"><div>pn</div><div>wt</div><div>śr</div><div>cz</div><div>pt</div><div>sb</div><div>nd</div></div>
+      <div class="cal" id="calGrid"></div>
+      <div class="legend">
+        <b><i class="sq d"></i>Dyżur</b>
+        <b><i class="sq w"></i>Praca</b>
+        <b>dzień mieszany = kafelek dzielony</b>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="sec-title">Podział miesiąca — <span id="cSum">0h 00m</span></div>
+      <div class="split-bar" id="calBar"></div>
+      <div class="split-legend">
+        <span><i class="sq d"></i><span id="calD">Dyżur 0h 00m</span></span>
+        <span><i class="sq w"></i><span id="calW">Praca 0h 00m</span></span>
+      </div>
+    </div>
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="kpi-label">Łącznie</div>
+        <div class="kpi-val" id="cTotal">0h 00m</div>
+        <div class="kpi-sub" id="cTotalDec">0.00 h</div>
+      </div>
+      <div class="kpi alt">
+        <div class="kpi-label">Dni · średnia</div>
+        <div class="kpi-val" id="cDays">0</div>
+        <div class="kpi-sub" id="cAvg">śr. 0h 00m/dzień</div>
+      </div>
+    </div>
+    <div class="row"><button class="btn" id="addBtn2">+ Wpis ręczny</button></div>
+  </section>
+
+  <!-- ============ PODSUMOWANIE ============ -->
+  <section class="view" id="v-sum">
+    <div class="navbar">
+      <button class="nav-btn" id="prevY" aria-label="Poprzedni rok">‹</button>
+      <div class="month-label"><span>Podsumowanie roku</span><div id="yearName">—</div></div>
+      <button class="nav-btn" id="nextY" aria-label="Następny rok">›</button>
+    </div>
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="kpi-label">Rok łącznie</div>
+        <div class="kpi-val" id="yTotal">0h 00m</div>
+        <div class="kpi-sub" id="yTotalDec">0.00 h</div>
+      </div>
+      <div class="kpi alt">
+        <div class="kpi-label">Dni w pracy</div>
+        <div class="kpi-val" id="yDays">0</div>
+        <div class="kpi-sub" id="yAvg">śr. 0h 00m/mies.</div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="sec-title">Podział roku</div>
+      <div class="split-bar" id="yearBar"></div>
+      <div class="split-legend">
+        <span><i class="sq d"></i><span id="yearD">Dyżur 0h 00m</span></span>
+        <span><i class="sq w"></i><span id="yearW">Praca 0h 00m</span></span>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="sec-title">Miesiące</div>
+      <div id="yearStrip"></div>
+    </div>
+    <div class="panel">
+      <div class="sec-title">Wszystkie dni — <span id="sumMonthLbl"></span></div>
+      <div id="dayList"></div>
+    </div>
+    <div class="row">
+      <button class="btn" id="csvBtn">Eksport CSV</button>
+      <button class="btn" id="jsonBtn">Backup JSON</button>
+      <button class="btn" id="importBtn">Wczytaj backup</button>
+    </div>
+    <input type="file" id="fileInput" accept="application/json" style="display:none">
+  </section>
+</div>
+
+<nav class="tabbar">
+  <button class="tab on" data-view="now">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>Dziś
+  </button>
+  <button class="tab" data-view="cal">
+    <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg>Kalendarz
+  </button>
+  <button class="tab" data-view="sum">
+    <svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path></svg>Podsumowanie
+  </button>
+</nav>
+
+<div class="overlay" id="dayOverlay">
+  <div class="sheet">
+    <h2 id="dayTitle">—</h2>
+    <div class="meta" id="dayMeta">—</div>
+    <div id="daySessions"></div>
+    <div class="row">
+      <button class="btn" id="dayClose">Zamknij</button>
+      <button class="btn primary" id="dayAdd">+ Dodaj wpis</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="editOverlay">
+  <div class="sheet">
+    <h2 id="sheetTitle">Wpis ręczny</h2>
+    <div class="meta">Godziny wpisujesz ręcznie — przydatne, gdy zapomnisz kliknąć.</div>
+    <label>Kategoria</label>
+    <div class="seg" id="segType">
+      <button data-t="duty" class="sel">Dyżur</button>
+      <button data-t="work">Praca</button>
+    </div>
+    <label>Data</label>
+    <input type="date" id="fDate">
+    <label>Wejście</label>
+    <input type="time" id="fIn" step="60">
+    <label>Wyjście</label>
+    <input type="time" id="fOut" step="60">
+    <div class="hint">Jeśli wyjście jest wcześniejsze niż wejście, wpis przechodzi na dobę następną, ale liczy się do dnia wejścia.</div>
+    <div class="row">
+      <button class="btn" id="cancelBtn">Anuluj</button>
+      <button class="btn primary" id="saveBtn">Zapisz</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+const KEY='dyzur_wk_v1';
+const MONTHS=['styczeń','luty','marzec','kwiecień','maj','czerwiec','lipiec','sierpień','wrzesień','październik','listopad','grudzień'];
+const MSHORT=['sty','lut','mar','kwi','maj','cze','lip','sie','wrz','paź','lis','gru'];
+const DOW=['nd','pn','wt','śr','cz','pt','sb'];
+const DOWLONG=['niedziela','poniedziałek','wtorek','środa','czwartek','piątek','sobota'];
+const TITLES={now:'Rejestr godzin',cal:'Kalendarz',sum:'Podsumowanie'};
+const TNAME={duty:'Dyżur',work:'Praca'};
+const RGB={duty:'185,28,28',work:'29,78,216'};
+
+let state={schema:2,active:null,sessions:[]};
+const n0=new Date();
+let view={y:n0.getFullYear(),m:n0.getMonth()};
+let tab='now', editId=null, editType='duty', sheetDay=null, tick=null;
+
+/* ---------- storage + migracja v1 -> v2 ---------- */
+function load(){
+  try{
+    const raw=localStorage.getItem(KEY);
+    if(!raw)return;
+    const p=JSON.parse(raw);
+    if(!p||!Array.isArray(p.sessions))return;
+    const sess=p.sessions.map(s=>({id:s.id,start:s.start,end:s.end,type:s.type==='work'?'work':'duty'}));
+    let act=null;
+    if(p.active&&p.active.start)act={start:p.active.start,type:p.active.type==='work'?'work':'duty'};
+    state={schema:2,active:act,sessions:sess};
+    if(!p.schema||p.schema<2)save();
+  }catch(e){console.warn('Odczyt danych nieudany',e);}
+}
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify(state));}
+  catch(e){toast('Nie udało się zapisać danych');}
+}
+
+/* ---------- helpers ---------- */
+const pad=n=>String(n).padStart(2,'0');
+const dayKey=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const fmtHM=m=>{m=Math.max(0,Math.round(m));return Math.floor(m/60)+'h '+pad(m%60)+'m';};
+const fmtClock=s=>{s=Math.max(0,Math.floor(s));return pad(Math.floor(s/3600))+':'+pad(Math.floor(s/60)%60)+':'+pad(s%60);};
+const hhmm=iso=>{const d=new Date(iso);return pad(d.getHours())+':'+pad(d.getMinutes());};
+const durMin=s=>(new Date(s.end)-new Date(s.start))/60000;
+const norm=t=>t==='work'?'work':'duty';
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+function toast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),2600);}
+
+/* sesja należy do doby, w której się ZACZĘŁA */
+const sessionsOf=(y,m)=>state.sessions
+  .filter(s=>{const d=new Date(s.start);return d.getFullYear()===y&&d.getMonth()===m;})
+  .sort((a,b)=>new Date(a.start)-new Date(b.start));
+const sessionsOfDay=k=>state.sessions
+  .filter(s=>dayKey(new Date(s.start))===k)
+  .sort((a,b)=>new Date(a.start)-new Date(b.start));
+
+/* KAŻDE wejście/wyjście to osobny wpis — wszystkie wpisy dnia sumują się */
+function splitOf(list){
+  const r={duty:0,work:0,total:0};
+  list.forEach(s=>{const m=durMin(s);r[norm(s.type)]+=m;r.total+=m;});
+  return r;
+}
+function monthStats(y,m){
+  const ss=sessionsOf(y,m), byDay={};
+  ss.forEach(s=>{
+    const k=dayKey(new Date(s.start));
+    if(!byDay[k])byDay[k]={duty:0,work:0,total:0,n:0};
+    const mm=durMin(s);
+    byDay[k][norm(s.type)]+=mm;byDay[k].total+=mm;byDay[k].n++;
+  });
+  const sp=splitOf(ss), days=Object.keys(byDay).length;
+  return {ss,byDay,days,avg:days?sp.total/days:0,duty:sp.duty,work:sp.work,total:sp.total};
+}
+function fillSplit(barId,dId,wId,sp,sumId){
+  const el=document.getElementById(barId);
+  el.innerHTML=sp.total>0
+    ?'<i class="d" style="width:'+(sp.duty/sp.total*100)+'%"></i><i class="w" style="width:'+(sp.work/sp.total*100)+'%"></i>'
+    :'';
+  document.getElementById(dId).textContent='Dyżur '+fmtHM(sp.duty);
+  document.getElementById(wId).textContent='Praca '+fmtHM(sp.work);
+  if(sumId)document.getElementById(sumId).textContent=fmtHM(sp.total);
+}
+
+/* ---------- zakładki ---------- */
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{
+  tab=b.dataset.view;
+  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+tab));
+  document.getElementById('viewTitle').textContent=TITLES[tab];
+  window.scrollTo(0,0);renderAll();
+});
+
+/* ---------- start / stop / przełączenie ---------- */
+function startSession(type){
+  state.active={start:new Date().toISOString(),type:norm(type)};save();
+  toast(TNAME[norm(type)]+' — start '+hhmm(state.active.start));
+  renderAll();startTick();
+}
+function stopSession(silent){
+  if(!state.active)return null;
+  const s={id:uid(),start:state.active.start,end:new Date().toISOString(),type:norm(state.active.type)};
+  if(durMin(s)<1&&!silent&&!confirm('Sesja krótsza niż minuta. Zapisać mimo to?')){
+    state.active=null;save();return null;
+  }
+  state.sessions.push(s);state.active=null;save();
+  return s;
+}
+document.getElementById('btnArea').addEventListener('click',e=>{
+  const st=e.target.closest('[data-start]');
+  if(st){startSession(st.dataset.start);return;}
+  if(e.target.closest('#stopBtn')){
+    const s=stopSession(false);
+    if(s){
+      const d=splitOf(sessionsOfDay(dayKey(new Date(s.start))));
+      toast('Zapisano '+fmtHM(durMin(s))+' · dziś razem '+fmtHM(d.total));
+    }
+    renderAll();startTick();return;
+  }
+  if(e.target.closest('#switchBtn')&&state.active){
+    const to=state.active.type==='duty'?'work':'duty';
+    stopSession(true);startSession(to);
+    toast('Przełączono na: '+TNAME[to]);
+  }
+});
+function startTick(){clearInterval(tick);if(state.active)tick=setInterval(renderClock,1000);}
+
+/* ---------- DZIŚ ---------- */
+function renderClock(){
+  const card=document.getElementById('clockCard'), n=new Date(), area=document.getElementById('btnArea');
+  document.getElementById('today').textContent=pad(n.getDate())+'.'+pad(n.getMonth()+1)+'.'+n.getFullYear();
+  card.classList.remove('on-duty','on-work');
+  const dayS=splitOf(sessionsOfDay(dayKey(n)));
+
+  if(state.active){
+    const t=norm(state.active.type), st=new Date(state.active.start);
+    card.classList.add(t==='work'?'on-work':'on-duty');
+    document.getElementById('statusTxt').textContent=TNAME[t]+' — trwa';
+    document.getElementById('timer').textContent=fmtClock((n-st)/1000);
+    let txt='od '+hhmm(state.active.start);
+    if(dayKey(st)!==dayKey(n))txt+=' ('+pad(st.getDate())+'.'+pad(st.getMonth()+1)+')';
+    if(dayS.total>0)txt+='  ·  wcześniej dziś '+fmtHM(dayS.total);
+    if((n-st)/3600000>16)txt+='  ·  sprawdź, czy nie zapomniałeś wyjścia';
+    document.getElementById('since').textContent=txt;
+    if(!area.querySelector('#stopBtn')){
+      area.innerHTML='<button class="btn-big" id="stopBtn">Zakończ — '+TNAME[t]+'</button>'+
+        '<button class="switch-link" id="switchBtn">przełącz na: '+TNAME[t==='duty'?'work':'duty']+'</button>';
+    }
+  }else{
+    document.getElementById('statusTxt').textContent='Nic nie liczy się teraz';
+    document.getElementById('timer').textContent='00:00:00';
+    document.getElementById('since').textContent=dayS.total>0?('dziś w sumie '+fmtHM(dayS.total)):'';
+    if(!area.querySelector('.start-pair')){
+      area.innerHTML='<div class="start-pair">'+
+        '<button class="btn-start duty" data-start="duty">Dyżur<small>start</small></button>'+
+        '<button class="btn-start work" data-start="work">Praca<small>start</small></button></div>';
+    }
+  }
+}
+function renderNow(){
+  const n=new Date();
+  fillSplit('todayBar','todayD','todayW',splitOf(sessionsOfDay(dayKey(n))),'todaySum');
+
+  const st=monthStats(n.getFullYear(),n.getMonth());
+  document.getElementById('nTotal').textContent=fmtHM(st.total);
+  document.getElementById('nTotalDec').textContent=(st.total/60).toFixed(2)+' h';
+  document.getElementById('nDays').textContent=st.days;
+  document.getElementById('nAvg').textContent='śr. '+fmtHM(st.avg)+'/dzień';
+
+  const byDay={};
+  state.sessions.forEach(s=>{
+    const k=dayKey(new Date(s.start));
+    if(!byDay[k])byDay[k]={duty:0,work:0,total:0,n:0};
+    const mm=durMin(s);byDay[k][norm(s.type)]+=mm;byDay[k].total+=mm;byDay[k].n++;
+  });
+  const keys=Object.keys(byDay).sort().reverse().slice(0,7);
+  document.getElementById('recentList').innerHTML=keys.length?keys.map(k=>{
+    const d=new Date(k+'T00:00:00'), v=byDay[k];
+    const bar='<div class="day-mini">'+
+      (v.duty?'<i class="d" style="width:'+(v.duty/v.total*72).toFixed(0)+'px"></i>':'')+
+      (v.work?'<i class="w" style="width:'+(v.work/v.total*72).toFixed(0)+'px"></i>':'')+'</div>';
+    return '<div class="day"><div class="day-head" data-open="'+k+'"><div>'+
+      '<span class="day-date">'+pad(d.getDate())+'.'+pad(d.getMonth()+1)+'</span>'+
+      '<span class="day-dow">'+DOW[d.getDay()]+(v.n>1?' · '+v.n+'× wejście':'')+'</span>'+bar+'</div>'+
+      '<div class="day-sum">'+fmtHM(v.total)+'</div></div></div>';
+  }).join(''):'<div class="empty">Brak zapisanych dni. Kliknij „Dyżur” albo „Praca”, gdy zaczynasz.</div>';
+}
+
+/* ---------- KALENDARZ ---------- */
+document.getElementById('prevM').onclick=()=>{view.m--;if(view.m<0){view.m=11;view.y--;}renderCal();};
+document.getElementById('nextM').onclick=()=>{view.m++;if(view.m>11){view.m=0;view.y++;}renderCal();};
+
+function renderCal(){
+  document.getElementById('monthName').textContent=MONTHS[view.m]+' '+view.y;
+  const st=monthStats(view.y,view.m);
+  document.getElementById('cTotal').textContent=fmtHM(st.total);
+  document.getElementById('cTotalDec').textContent=(st.total/60).toFixed(2)+' h';
+  document.getElementById('cDays').textContent=st.days;
+  document.getElementById('cAvg').textContent='śr. '+fmtHM(st.avg)+'/dzień';
+  fillSplit('calBar','calD','calW',st,'cSum');
+
+  const offset=(new Date(view.y,view.m,1).getDay()+6)%7;
+  const dim=new Date(view.y,view.m+1,0).getDate();
+  const todayK=dayKey(new Date());
+  const activeK=state.active?dayKey(new Date(state.active.start)):null;
+  const vals=Object.values(st.byDay).map(v=>v.total);
+  const max=Math.max.apply(null,vals.concat([480]));
+  let html='';
+  for(let i=0;i<offset;i++)html+='<div class="cell blank"></div>';
+  for(let d=1;d<=dim;d++){
+    const key=view.y+'-'+pad(view.m+1)+'-'+pad(d);
+    const v=st.byDay[key], dt=new Date(view.y,view.m,d), wd=dt.getDay();
+    const cls=['cell'];
+    if(v)cls.push('has');
+    if(wd===0||wd===6)cls.push('weekend');
+    if(key===todayK)cls.push('today');
+    if(key===activeK)cls.push('live');
+    if(dt>new Date()&&key!==todayK)cls.push('future');
+    let style='',hrs='<div class="dh">&nbsp;</div>';
+    if(v){
+      const a=(0.30+0.70*Math.min(1,v.total/max)).toFixed(2);
+      const cD='rgba('+RGB.duty+','+a+')', cW='rgba('+RGB.work+','+a+')';
+      if(v.duty>0&&v.work>0){
+        const p=(v.duty/v.total*100).toFixed(0);
+        style='background:linear-gradient(135deg,'+cD+' 0%,'+cD+' '+p+'%,'+cW+' '+p+'%,'+cW+' 100%)';
+      }else style='background:'+(v.work>0?cW:cD);
+      hrs='<div class="dh">'+(v.total/60).toFixed(1).replace('.',',')+'</div>';
+    }
+    html+='<div class="'+cls.join(' ')+'" style="'+style+'" data-open="'+key+'">'+
+          '<div class="dnum">'+d+'</div>'+hrs+'</div>';
+  }
+  document.getElementById('calGrid').innerHTML=html;
+}
+
+/* ---------- PODSUMOWANIE ---------- */
+document.getElementById('prevY').onclick=()=>{view.y--;renderSum();};
+document.getElementById('nextY').onclick=()=>{view.y++;renderSum();};
+
+function renderSum(){
+  document.getElementById('yearName').textContent=view.y;
+  const mo=[];for(let i=0;i<12;i++)mo.push({duty:0,work:0,total:0});
+  const dayset=new Set(); const yr={duty:0,work:0,total:0};
+  state.sessions.forEach(s=>{
+    const d=new Date(s.start);
+    if(d.getFullYear()!==view.y)return;
+    const m=durMin(s), t=norm(s.type);
+    mo[d.getMonth()][t]+=m;mo[d.getMonth()].total+=m;
+    yr[t]+=m;yr.total+=m;dayset.add(dayKey(d));
+  });
+  const used=mo.filter(v=>v.total>0).length;
+  document.getElementById('yTotal').textContent=fmtHM(yr.total);
+  document.getElementById('yTotalDec').textContent=(yr.total/60).toFixed(2)+' h';
+  document.getElementById('yDays').textContent=dayset.size;
+  document.getElementById('yAvg').textContent='śr. '+(used?fmtHM(yr.total/used):'0h 00m')+'/mies.';
+  fillSplit('yearBar','yearD','yearW',yr);
+
+  const max=Math.max.apply(null,mo.map(v=>v.total).concat([1]));
+  document.getElementById('yearStrip').innerHTML=mo.map((v,i)=>{
+    const w=v.total/max*100;
+    const inner=v.total
+      ?'<i class="d" style="width:'+(v.duty/v.total*w)+'%"></i><i class="w" style="width:'+(v.work/v.total*w)+'%"></i>'
+      :'';
+    return '<div class="ybar"><div class="ymon">'+MSHORT[i]+'</div><div class="ytrack">'+inner+'</div>'+
+      '<div class="yval">'+(v.total?fmtHM(v.total):'—')+'</div></div>';
+  }).join('');
+
+  document.getElementById('sumMonthLbl').textContent=MONTHS[view.m]+' '+view.y;
+  const st=monthStats(view.y,view.m);
+  const keys=Object.keys(st.byDay).sort().reverse();
+  document.getElementById('dayList').innerHTML=keys.length?keys.map(k=>{
+    const d=new Date(k+'T00:00:00'), v=st.byDay[k];
+    const rows=sessionsOfDay(k).map(s=>sessRow(s,k)).join('');
+    const sub=(v.duty?'D '+fmtHM(v.duty):'')+(v.duty&&v.work?' · ':'')+(v.work?'P '+fmtHM(v.work):'');
+    return '<div class="day"><div class="day-head" data-toggle="1"><div>'+
+      '<span class="day-date">'+pad(d.getDate())+'.'+pad(d.getMonth()+1)+'</span>'+
+      '<span class="day-dow">'+DOW[d.getDay()]+' · '+sub+'</span></div>'+
+      '<div class="day-sum">'+fmtHM(v.total)+'</div></div><div class="day-body">'+rows+'</div></div>';
+  }).join(''):'<div class="empty">Brak wpisów w miesiącu '+MONTHS[view.m]+'. Zmień miesiąc w zakładce Kalendarz.</div>';
+}
+
+function sessRow(s,key){
+  const w=norm(s.type)==='work';
+  const cross=dayKey(new Date(s.end))!==key?' <span style="color:var(--amber)">+1d</span>':'';
+  return '<div class="sess'+(w?' w':'')+'"><div class="sess-time">'+hhmm(s.start)+' → '+hhmm(s.end)+cross+
+    '<span class="tag'+(w?' w':'')+'">'+(w?'Praca':'Dyżur')+'</span></div>'+
+    '<div style="display:flex;align-items:center;gap:8px"><span class="sess-dur">'+fmtHM(durMin(s))+'</span>'+
+    '<button class="mini" data-edit="'+s.id+'">edytuj</button>'+
+    '<button class="mini danger" data-del="'+s.id+'">usuń</button></div></div>';
+}
+
+/* ---------- kliknięcia ---------- */
+document.body.addEventListener('click',e=>{
+  const open=e.target.closest('[data-open]');
+  if(open){openDay(open.dataset.open);return;}
+  const ed=e.target.closest('[data-edit]');
+  if(ed){openEdit(ed.dataset.edit);return;}
+  const dl=e.target.closest('[data-del]');
+  if(dl){
+    const s=state.sessions.find(x=>x.id===dl.dataset.del);
+    if(s&&confirm('Usunąć wpis '+TNAME[norm(s.type)]+' '+hhmm(s.start)+' → '+hhmm(s.end)+'?')){
+      state.sessions=state.sessions.filter(x=>x.id!==s.id);save();
+      if(sheetDay)openDay(sheetDay);
+      renderAll();toast('Wpis usunięty');
+    }
+    return;
+  }
+  const tg=e.target.closest('[data-toggle]');
+  if(tg)tg.parentElement.classList.toggle('open');
+});
+
+/* ---------- sheet: dzień ---------- */
+function openDay(key){
+  sheetDay=key;
+  const d=new Date(key+'T00:00:00'), ss=sessionsOfDay(key), sp=splitOf(ss);
+  document.getElementById('dayTitle').textContent=d.getDate()+' '+MONTHS[d.getMonth()]+' '+d.getFullYear();
+  let meta=DOWLONG[d.getDay()];
+  if(ss.length){
+    meta+='  ·  razem '+fmtHM(sp.total)+'  ('+(sp.total/60).toFixed(2)+' h)';
+    meta+='\n'+ss.length+(ss.length===1?' wejście':' × wejście')+
+      (sp.duty?'  ·  Dyżur '+fmtHM(sp.duty):'')+(sp.work?'  ·  Praca '+fmtHM(sp.work):'');
+  }else meta+='  ·  brak zapisu';
+  document.getElementById('dayMeta').textContent=meta;
+  document.getElementById('daySessions').innerHTML=ss.length
+    ?ss.map(s=>sessRow(s,key)).join('')
+    :'<div class="empty">Tego dnia nie było zapisu.</div>';
+  document.getElementById('dayOverlay').classList.add('on');
+}
+document.getElementById('dayClose').onclick=()=>{document.getElementById('dayOverlay').classList.remove('on');sheetDay=null;};
+document.getElementById('dayOverlay').addEventListener('click',e=>{if(e.target.id==='dayOverlay'){e.currentTarget.classList.remove('on');sheetDay=null;}});
+document.getElementById('dayAdd').onclick=()=>{const k=sheetDay;document.getElementById('dayOverlay').classList.remove('on');openEdit(null,k);};
+
+/* ---------- sheet: edycja ---------- */
+function setSeg(t){
+  editType=norm(t);
+  document.querySelectorAll('#segType button').forEach(x=>x.classList.toggle('sel',x.dataset.t===editType));
+}
+document.getElementById('segType').addEventListener('click',e=>{
+  const b=e.target.closest('[data-t]');if(b)setSeg(b.dataset.t);
+});
+function openEdit(id,presetKey){
+  editId=id||null;
+  document.getElementById('sheetTitle').textContent=id?'Edytuj wpis':'Wpis ręczny';
+  const fD=document.getElementById('fDate'),fI=document.getElementById('fIn'),fO=document.getElementById('fOut');
+  if(id){
+    const s=state.sessions.find(x=>x.id===id);
+    setSeg(s.type);
+    fD.value=dayKey(new Date(s.start));fI.value=hhmm(s.start);fO.value=hhmm(s.end);
+  }else{
+    setSeg('duty');
+    fD.value=presetKey||dayKey(new Date());fI.value='07:00';fO.value='15:00';
+  }
+  document.getElementById('dayOverlay').classList.remove('on');
+  document.getElementById('editOverlay').classList.add('on');
+}
+function closeEdit(){document.getElementById('editOverlay').classList.remove('on');editId=null;}
+document.getElementById('addBtn2').onclick=()=>openEdit(null);
+document.getElementById('cancelBtn').onclick=closeEdit;
+document.getElementById('editOverlay').addEventListener('click',e=>{if(e.target.id==='editOverlay')closeEdit();});
+document.getElementById('saveBtn').onclick=()=>{
+  const d=document.getElementById('fDate').value,i=document.getElementById('fIn').value,o=document.getElementById('fOut').value;
+  if(!d||!i||!o){toast('Uzupełnij datę i obie godziny');return;}
+  const start=new Date(d+'T'+i+':00');
+  let end=new Date(d+'T'+o+':00');
+  if(end<=start)end=new Date(end.getTime()+86400000);
+  const rec={id:editId||uid(),start:start.toISOString(),end:end.toISOString(),type:editType};
+  if(editId)state.sessions=state.sessions.map(s=>s.id===editId?rec:s);
+  else state.sessions.push(rec);
+  save();view={y:start.getFullYear(),m:start.getMonth()};closeEdit();renderAll();
+  const day=splitOf(sessionsOfDay(dayKey(start)));
+  toast(TNAME[editType]+' '+fmtHM(durMin(rec))+' · dzień razem '+fmtHM(day.total));
+};
+
+/* ---------- eksport / import ---------- */
+function download(name,content,type){
+  const b=new Blob([content],{type:type+';charset=utf-8'});
+  const u=URL.createObjectURL(b),a=document.createElement('a');
+  a.href=u;a.download=name;document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(u);a.remove();},400);
+}
+document.getElementById('csvBtn').onclick=()=>{
+  const ss=sessionsOf(view.y,view.m);
+  if(!ss.length){toast('Brak danych w tym miesiącu');return;}
+  const rows=[['data','dzien','kategoria','wejscie','wyjscie','godziny_hhmm','godziny_dziesietne']];
+  ss.forEach(s=>{const d=new Date(s.start),m=durMin(s);
+    rows.push([dayKey(d),DOW[d.getDay()],TNAME[norm(s.type)],hhmm(s.start),hhmm(s.end),
+      fmtHM(m),(m/60).toFixed(2).replace('.',',')]);});
+  const sp=splitOf(ss);
+  rows.push([]);
+  rows.push(['SUMA Dyzur','','','','',fmtHM(sp.duty),(sp.duty/60).toFixed(2).replace('.',',')]);
+  rows.push(['SUMA Praca','','','','',fmtHM(sp.work),(sp.work/60).toFixed(2).replace('.',',')]);
+  rows.push(['SUMA RAZEM','','','','',fmtHM(sp.total),(sp.total/60).toFixed(2).replace('.',',')]);
+  download('godziny_'+view.y+'-'+pad(view.m+1)+'.csv','\ufeff'+rows.map(r=>r.join(';')).join('\n'),'text/csv');
+};
+document.getElementById('jsonBtn').onclick=()=>{
+  download('dyzur_backup_'+dayKey(new Date())+'.json',JSON.stringify(state,null,2),'application/json');
+  toast('Backup pobrany');
+};
+document.getElementById('importBtn').onclick=()=>document.getElementById('fileInput').click();
+document.getElementById('fileInput').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  const r=new FileReader();
+  r.onload=()=>{
+    try{
+      const p=JSON.parse(r.result);
+      if(!p||!Array.isArray(p.sessions))throw new Error('zły format');
+      const ids=new Set(state.sessions.map(s=>s.id));
+      const add=p.sessions.filter(s=>s.id&&s.start&&s.end&&!ids.has(s.id))
+        .map(s=>({id:s.id,start:s.start,end:s.end,type:norm(s.type)}));
+      state.sessions=state.sessions.concat(add);save();renderAll();
+      toast('Wczytano '+add.length+' wpisów');
+    }catch(err){toast('Plik nie jest backupem tej aplikacji');}
+    e.target.value='';
+  };
+  r.readAsText(f);
+};
+
+/* ---------- start ---------- */
+function renderAll(){
+  renderClock();
+  if(tab==='now')renderNow();
+  if(tab==='cal')renderCal();
+  if(tab==='sum')renderSum();
+}
+load();
+renderAll();startTick();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){renderAll();startTick();}});
+
+/* ---------- PWA ---------- */
+if('serviceWorker' in navigator){
+  window.addEventListener('load',()=>{
+    navigator.serviceWorker.register('sw.js').catch(err=>console.warn('SW nie wystartował',err));
+  });
+}
+</script>
+</body>
+</html>
